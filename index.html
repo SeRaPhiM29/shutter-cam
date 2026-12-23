@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shutter">
+<title>Shutter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div id="count"></div>
+<div id="flash"></div>
+<div id="top"><div id="dot"></div><div id="link">Watch link: off</div><div id="info"></div></div>
+<div id="rec">REC 0:00</div>
+<div id="bar">
+  <img id="thumb" alt="">
+  <span id="n">0</span>
+  <div class="grow"></div>
+  <select id="cam"></select>
+  <button id="save">Save</button>
+  <button id="clear">Clear</button>
+</div>
+<div id="start">
+  <h2>Shutter</h2>
+  <p id="keymsg"></p>
+  <button id="go">Start camera</button>
+  <p>Silent: no sounds. Keep this page open and the phone unlocked while shooting. Photos and videos stay in this page until you tap Save.</p>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
