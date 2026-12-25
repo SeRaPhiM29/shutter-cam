@@ -7,28 +7,110 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Shutter">
+<meta name="theme-color" content="#000000">
 <title>Shutter</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<video id="v" playsinline muted autoplay></video>
-<div id="count"></div>
-<div id="flash"></div>
-<div id="top"><div id="dot"></div><div id="link">Watch link: off</div><div id="info"></div></div>
-<div id="rec">REC 0:00</div>
-<div id="bar">
-  <img id="thumb" alt="">
-  <span id="n">0</span>
-  <div class="grow"></div>
-  <select id="cam"></select>
-  <button id="save">Save</button>
-  <button id="clear">Clear</button>
+<body class="photo">
+<div id="stage"></div>
+<div id="frame">
+  <video id="v" playsinline muted autoplay></video>
+  <div id="grid3"></div>
+  <div id="focus"></div>
 </div>
+<div id="flash"></div>
+<div id="count" class="r"></div>
+
+<header id="top">
+  <button id="b-torch" class="ic r" aria-label="Torch" hidden>
+    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+  </button>
+  <div id="link"><i id="dot"></i><span id="link-t">Watch</span></div>
+  <div id="rec"><i></i><span id="rec-t">0:00</span></div>
+  <div id="job"></div>
+  <div class="grow"></div>
+  <button id="b-timer" class="ic r" aria-label="Timer">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>
+    <b id="timer-t"></b>
+  </button>
+  <button id="b-aspect" class="txt r" aria-label="Aspect ratio">4:3</button>
+  <button id="b-set" class="ic r" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+  </button>
+</header>
+
+<div id="zoom-t" class="r"></div>
+<div id="ev"><span class="r">EV</span><input id="ev-r" type="range" step="0.1"></div>
+<div id="lenses"></div>
+<nav id="modes">
+  <button data-m="video">VIDEO</button>
+  <button data-m="photo">PHOTO</button>
+</nav>
+<footer id="bottom">
+  <button id="thumb" class="r" aria-label="Gallery"><img id="thumb-img" alt=""><span id="badge">0</span></button>
+  <button id="b-pause" class="ic" aria-label="Pause recording">
+    <svg viewBox="0 0 24 24"><path class="bars" d="M9 6v12M15 6v12"/><circle class="dot" cx="12" cy="12" r="6"/></svg>
+  </button>
+  <button id="shutter" aria-label="Shutter"><span></span></button>
+  <button id="b-flip" class="ic r" aria-label="Switch camera">
+    <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14.5-3.5M20 4v4h-4M20 15a8 8 0 0 1-14.5 3.5M4 20v-4h4"/></svg>
+  </button>
+</footer>
+<div id="toast"></div>
+
+<section id="gal">
+  <div class="bar"><button id="gal-close">Done</button><span id="gal-info"></span><div class="grow"></div><button id="gal-sel">Select</button></div>
+  <p id="empty">Nothing here yet. Photos and videos you take stay here until you save them to Photos.</p>
+  <div id="grid"></div>
+  <div class="bar foot"><button id="gal-all">All</button><div class="grow"></div><button id="gal-del" class="danger">Delete</button><button id="gal-save" class="primary">Save</button></div>
+</section>
+
+<section id="viewer">
+  <div class="bar"><button id="vw-close" class="ic" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span id="vw-info"></span></div>
+  <div id="vw-box"></div>
+  <button id="vw-prev" class="vw-nav" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button id="vw-next" class="vw-nav" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="bar foot"><button id="vw-del" class="danger">Delete</button><div class="grow"></div><button id="vw-save" class="primary">Save</button></div>
+</section>
+
+<section id="sheet">
+  <div class="bar"><button id="set-close">Done</button><span>Settings</span></div>
+  <div class="rows">
+    <label>Quality</label>
+    <div class="seg" id="seg-q"><button data-v="max">Max</button><button data-v="high">1080p</button><button data-v="low">720p</button></div>
+    <label>Grid</label>
+    <div class="seg" id="seg-grid"><button data-v="off">Off</button><button data-v="on">On</button></div>
+    <label>Preview rotation</label>
+    <div class="seg" id="seg-rot"><button data-v="auto">Auto</button><button data-v="flip">Flip</button><button data-v="off">Off</button></div>
+    <p class="hint">Auto turns the preview to match how you hold the phone. If it is upside down, choose Flip.</p>
+    <label>Countdown light</label>
+    <div class="seg" id="seg-light"><button data-v="on">On</button><button data-v="off">Off</button></div>
+    <p class="hint">Before a timed shot the torch blinks at 3, 2, 1 so people in the photo know. Only on lenses with a torch.</p>
+    <label>Auto-stop video</label>
+    <div class="seg" id="seg-auto"><button data-v="0">Off</button><button data-v="60">1 min</button><button data-v="300">5 min</button><button data-v="600">10 min</button><button data-v="1800">30 min</button></div>
+    <label>Storage</label>
+    <p id="set-space" class="hint"></p>
+    <label>Camera check</label>
+    <button id="b-check">Run camera check</button>
+    <pre id="check-out"></pre>
+    <p class="hint" id="set-ver"></p>
+    <p class="hint" id="set-home"></p>
+  </div>
+</section>
+
 <div id="start">
-  <h2>Shutter</h2>
+  <h1>Shutter</h1>
   <p id="keymsg"></p>
+  <div id="paste">
+    <input id="paste-in" type="url" placeholder="Paste your Shutter link" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="paste-go">Use link</button>
+    <p id="paste-msg" class="hint"></p>
+  </div>
   <button id="go">Start camera</button>
-  <p>Silent: no sounds. Keep this page open and the phone unlocked while shooting. Photos and videos stay in this page until you tap Save.</p>
+  <p class="hint">Silent remote camera for your watch. Keep this page open and the phone unlocked while shooting.</p>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>
