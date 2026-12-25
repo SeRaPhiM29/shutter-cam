@@ -123,6 +123,23 @@ export async function setTorch(on) {
   return true
 }
 
+let lumaCanvas = null
+export function frameLuma() {
+  const v = st.video
+  if (!v || !v.videoWidth) return -1
+  if (!lumaCanvas) {
+    lumaCanvas = document.createElement('canvas')
+    lumaCanvas.width = 32
+    lumaCanvas.height = 24
+  }
+  const g = lumaCanvas.getContext('2d', { willReadFrequently: true })
+  g.drawImage(v, 0, 0, 32, 24)
+  const d = g.getImageData(0, 0, 32, 24).data
+  let sum = 0
+  for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
+  return sum / (d.length / 4)
+}
+
 export function canFocus() {
   return !!(st.caps.pointsOfInterest || (st.caps.focusMode && st.caps.focusMode.includes('single-shot')))
 }

@@ -4,7 +4,7 @@ import * as cam from './camera.js'
 import * as view from './view.js'
 import { initGallery, openGallery } from './gallery.js'
 
-const VERSION = '1.3'
+const VERSION = '1.4'
 const SOFTWARE = 'Shutter page v' + VERSION
 const $ = (id) => document.getElementById(id)
 let KEY = getKey()
@@ -14,6 +14,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const TIMERS = [0, 3, 10]
 const ASPECTS = ['4:3', '16:9', '1:1']
 const LOW_SPACE = 300 * 1048576
+const FLASHES = ['off', 'auto', 'on']
+const FLASH_NAMES = { off: 'Off', auto: 'Auto', on: 'On' }
+const DARK_LUMA = 60
+const FLASH_SETTLE_MS = 500
 const LENS_NAMES = { ultra: '.5', wide: '1x', tele: 'Tele', front: 'Front' }
 const BUTTON_NAMES = { ultra: '.5', wide: '1×', tele: 'Tele' }
 const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
@@ -28,6 +32,7 @@ const ui = {
   grid: ls('grid', 'on'),
   backLens: ls('lens', ''),
   light: ls('light', 'on'),
+  flash: FLASHES.includes(ls('flash', 'off')) ? ls('flash', 'off') : 'off',
   autoStop: Number(ls('autostop', 0)),
   torch: false,
   zoom: 1,
@@ -57,10 +62,18 @@ function paint() {
   $('b-aspect').textContent = ui.aspect
   $('timer-t').textContent = ui.timer ? ui.timer + 's' : ''
   $('b-timer').classList.toggle('on', !!ui.timer)
-  $('b-torch').hidden = !cam.canTorch()
-  $('b-torch').classList.toggle('on', ui.torch)
+  paintFlash()
   paintLenses()
   relayout()
+}
+
+function paintFlash() {
+  const b = $('b-torch')
+  const photo = ui.mode === 'photo'
+  b.hidden = !photo && !cam.canTorch()
+  b.dataset.f = photo ? ui.flash : ui.torch ? 'on' : 'off'
+  b.classList.toggle('na', photo && !cam.canTorch())
+  b.setAttribute('aria-label', photo ? 'Flash ' + FLASH_NAMES[ui.flash] : ui.torch ? 'Torch on' : 'Torch off')
 }
 
 function backLenses() {
@@ -128,10 +141,33 @@ async function setMode(m) {
   await reopen({})
 }
 
-async function takePhoto() {
-  const r = await cam.takePhoto(ui.aspect, SOFTWARE)
+const flashOf = (m) => (m && FLASHES.includes(m.flash) ? m.flash : ui.flash)
+
+function flashPlan(mode) {
+  if (!mode || mode === 'off') return 'off'
+  if (!cam.canTorch()) return 'none'
+  if (mode === 'on') return 'fired'
+  const l = cam.frameLuma()
+  return l >= 0 && l < DARK_LUMA ? 'fired' : 'off'
+}
+
+async function withFlash(plan, fn) {
+  if (plan !== 'fired') return fn()
+  const prev = ui.torch
+  await cam.setTorch(true)
+  await sleep(FLASH_SETTLE_MS)
+  try {
+    return await fn()
+  } finally {
+    await cam.setTorch(prev)
+  }
+}
+
+async function takePhoto(mode) {
+  const plan = flashPlan(mode)
+  const r = await withFlash(plan, () => cam.takePhoto(ui.aspect, SOFTWARE))
   view.flash()
-  return r
+  return Object.assign({ flash: plan }, r)
 }
 
 const wantLight = (m) => (m && m.light !== undefined && m.light !== null ? !!Number(m.light) : ui.light === 'on')
@@ -234,13 +270,13 @@ function busyName() {
   return ''
 }
 
-async function shoot(kind, delayMs, light, max) {
+async function shoot(kind, delayMs, light, max, flash) {
   const b = busyErr()
   if (b) throw new Error(b)
   if (kind === 'photo') {
     await setMode('photo')
     if (!(await countdown(delayMs, light))) throw new Error('cancelled')
-    return takePhoto()
+    return takePhoto(flash)
   }
   if (cam.isRecording()) throw new Error('already recording')
   await setMode('video')
@@ -281,22 +317,25 @@ async function burst(m, wait) {
   const job = { kind: 'burst', n, taken: 0, stop: false }
   ui.job = job
   paintJob()
-  const t0 = Date.now()
+  const plan = flashPlan(flashOf(m))
   let last = null
   try {
-    for (let i = 0; i < n && !job.stop; i++) {
-      await jobWait(job, t0 + i * gap - Date.now())
-      if (job.stop) break
-      last = await takePhoto()
-      job.taken += 1
-      paintJob()
-    }
+    await withFlash(plan, async () => {
+      const t0 = Date.now()
+      for (let i = 0; i < n && !job.stop; i++) {
+        await jobWait(job, t0 + i * gap - Date.now())
+        if (job.stop) break
+        last = await takePhoto('off')
+        job.taken += 1
+        paintJob()
+      }
+    })
   } finally {
     ui.job = null
     paintJob()
   }
   if (!last) throw new Error('cancelled')
-  return { n: last.n, taken: job.taken, res: last.res, partial: job.taken < n }
+  return { n: last.n, taken: job.taken, res: last.res, partial: job.taken < n, flash: plan }
 }
 
 async function lapse(m, wait) {
@@ -307,7 +346,8 @@ async function lapse(m, wait) {
   const max = Math.max(0, Math.round(Number(m.max)) || 0)
   await setMode('photo')
   if (!(await countdown(wait, wantLight(m)))) throw new Error('cancelled')
-  const job = { kind: 'lapse', every, max, taken: 0, stop: false, byCmd: false }
+  const fmode = flashOf(m)
+  const job = { kind: 'lapse', every, max, taken: 0, stop: false, byCmd: false, flash: 'off' }
   let firstOk
   let firstBad
   const first = new Promise((ok, bad) => {
@@ -330,7 +370,8 @@ async function lapse(m, wait) {
           view.toast('Storage almost full - time-lapse stopped', 3000)
           break
         }
-        await takePhoto()
+        const shot = await takePhoto(fmode)
+        if (!job.taken) job.flash = shot.flash
         job.taken += 1
         paintJob()
         firstOk()
@@ -346,7 +387,7 @@ async function lapse(m, wait) {
     if (!job.byCmd && job.taken) ui.last = { cmd: 'lstop', taken: job.taken, auto: true }
   })()
   await first
-  return { every, max }
+  return { every, max, flash: job.flash }
 }
 
 async function lstop() {
@@ -409,6 +450,8 @@ async function status() {
     freeMb: s ? Math.floor(s.free / 1048576) : -1,
     taken: ui.job ? ui.job.taken : 0,
     last,
+    flash: ui.flash,
+    canFlash: cam.canTorch(),
   }
 }
 
@@ -450,7 +493,7 @@ async function run(m) {
     ui.remote = true
     return ok(r)
   }
-  if (cmd === 'photo') return ok(await shoot('photo', wait, wantLight(m)))
+  if (cmd === 'photo') return ok(await shoot('photo', wait, wantLight(m), 0, flashOf(m)))
   const max = m.max !== undefined && m.max !== null ? Math.max(0, Number(m.max) || 0) : ui.autoStop
   await shoot('video', wait, wantLight(m), max)
   ui.remote = true
@@ -473,7 +516,7 @@ async function onShutter() {
     if (view.counting()) return view.cancelCountdown()
     if (ui.job) return stopJob()
     if (cam.isRecording()) return await endRecording('')
-    await shoot(ui.mode, ui.timer * 1000, ui.light === 'on', ui.autoStop)
+    await shoot(ui.mode, ui.timer * 1000, ui.light === 'on', ui.autoStop, ui.flash)
     if (ui.mode === 'video') ui.remote = false
   } catch (e) {
     if (e.message !== 'cancelled') view.toast(e.message)
@@ -553,8 +596,9 @@ async function openSettings() {
 
 function paintVersion() {
   const w = watchInfo()
-  const wt = !w.seen ? 'watch not seen yet' : !w.ver ? 'old watch app (no version)' : 'watch v' + w.ver + (w.match ? '' : ' (update needed)')
-  $('set-ver').textContent = 'Shutter page v' + VERSION + ' · ' + wt + ' · watch key ' + (KEY || '').slice(0, 4) + '…'
+  const sv = w.sv ? ' · phone part v' + w.sv : ''
+  const wt = !w.seen ? 'watch not seen yet' : !w.ver && !w.sv ? 'watch: old app or old Zepp App phone part - force-quit and reopen the Zepp App' : !w.ver ? 'old watch app (no version)' + sv : 'watch v' + w.ver + (w.match ? '' : ' (update needed)') + sv
+  $('set-ver').textContent = 'Shutter page v' + VERSION + ' · ' + wt + ' · watch key ' + (KEY || '').slice(0, 4) + '…' + (upd.ver !== null ? ' · update ready: v' + (upd.ver || '?') : '')
   $('set-home').textContent = 'Home Screen app: ' + (standalone() ? 'yes' : 'no')
 }
 
@@ -579,9 +623,16 @@ function wire() {
     paint()
   }
   $('b-torch').onclick = async () => {
+    if (ui.mode === 'photo') {
+      ui.flash = FLASHES[(FLASHES.indexOf(ui.flash) + 1) % FLASHES.length]
+      save('flash', ui.flash)
+      paintFlash()
+      view.toast('Flash ' + FLASH_NAMES[ui.flash] + (ui.flash !== 'off' && !cam.canTorch() ? ' · no flash on this lens' : ''), 1500)
+      return
+    }
     ui.torch = !ui.torch
     await cam.setTorch(ui.torch)
-    paint()
+    paintFlash()
   }
   document.querySelectorAll('#modes button').forEach((b) => {
     b.onclick = () => setMode(b.dataset.m).catch(() => {})
@@ -673,31 +724,46 @@ async function keepAwake() {
   return wake
 }
 
-$('go').onclick = async () => {
+let inited = false
+let starting = false
+async function startCamera(auto) {
+  if (starting || document.body.classList.contains('started')) return
+  starting = true
   try {
     await store.openStore()
     const recovered = await store.recoverVideos(null)
-    cam.attach($('v'))
-    $('v').addEventListener('resize', relayout)
-    view.startOrientation(() => {
-      relayout()
-      paintLenses()
-    })
+    if (!inited) {
+      inited = true
+      cam.attach($('v'))
+      $('v').addEventListener('resize', relayout)
+      view.startOrientation(() => {
+        relayout()
+        paintLenses()
+      })
+    }
     await reopen({ deviceId: ui.backLens })
     await store.refresh()
     await keepAwake()
     document.body.classList.add('started')
     paint()
-    listen(KEY, onCommand, VERSION, onWatch)
+    listen(KEY, onCommand, VERSION, onWatch, onLink)
     if (recovered) view.toast('Recovered ' + recovered + ' unfinished video(s) - see gallery', 4000)
   } catch (e) {
-    alert('Could not start camera: ' + (e.message || e))
+    if (!auto) alert('Could not start camera: ' + (e.message || e))
+  } finally {
+    starting = false
   }
 }
+
+$('go').onclick = () => startCamera(false)
 
 function onWatch(w) {
   paintVersion()
   if (!w.match) view.toast(w.ver ? 'Watch app v' + w.ver + ', page v' + VERSION + ': update the watch app' : 'Old watch app: update it to v' + VERSION, 5000)
+}
+
+function onLink(i) {
+  if (i.other) view.toast('Another Shutter tab has the watch link: close other Shutter tabs', 5000)
 }
 
 function paintKey() {
@@ -719,26 +785,70 @@ $('paste-go').onclick = () => {
   paintKey()
 }
 
-wire()
-paintKey()
+const AUTO_START = 'shutterAutoStart'
+const upd = { ver: null, hiddenAt: 0, visibleAt: 0 }
+const idle = () => !cam.isRecording() && !ui.job && !ui.stopping && !view.counting()
+
+function applyUpdate() {
+  if (upd.ver === null || !idle()) return false
+  try {
+    sessionStorage.setItem(AUTO_START, '1')
+  } catch (e) {}
+  location.reload()
+  return true
+}
+
+async function showUpdate() {
+  let v = ''
+  try {
+    const t = await (await fetch('sw.js', { cache: 'no-store' })).text()
+    v = (t.match(/const VERSION = '([^']+)'/) || [])[1] || ''
+  } catch (e) {}
+  upd.ver = v
+  $('upd').textContent = 'Update to page v' + (v || 'new') + ' · tap'
+  document.body.classList.add('update')
+  paintVersion()
+  if (upd.hiddenAt && Date.now() - upd.visibleAt < 5000) applyUpdate()
+}
+
 function watchUpdates() {
   if (!('serviceWorker' in navigator)) return
   const sw = navigator.serviceWorker
-  const had = !!sw.controller
-  let ready = false
+  let had = !!sw.controller
+  let reloading = false
   sw.register('sw.js', { updateViaCache: 'none' }).catch(() => {})
   sw.addEventListener('controllerchange', () => {
-    if (!had || ready) return
-    ready = true
-    if (!document.body.classList.contains('started')) return location.reload()
-    $('set-ver').textContent += ' · update ready: reload'
-    view.toast('New page version ready: reload the page when you are done', 6000)
+    if (!had) {
+      had = true
+      return
+    }
+    if (!document.body.classList.contains('started')) {
+      if (reloading || starting) return
+      reloading = true
+      return location.reload()
+    }
+    showUpdate()
   })
+  $('upd').onclick = applyUpdate
   const check = () => sw.getRegistration().then((r) => r && r.update()).catch(() => {})
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') check()
+    if (document.visibilityState === 'hidden') {
+      upd.hiddenAt = Date.now()
+      return
+    }
+    upd.visibleAt = Date.now()
+    if (upd.hiddenAt && document.body.classList.contains('started') && applyUpdate()) return
+    check()
   })
   setInterval(check, 10 * 60000)
 }
 
+wire()
+paintKey()
 watchUpdates()
+let autoStart = false
+try {
+  autoStart = sessionStorage.getItem(AUTO_START) === '1'
+  sessionStorage.removeItem(AUTO_START)
+} catch (e) {}
+if (autoStart && KEY) startCamera(true)
