@@ -40,6 +40,17 @@ export const isFront = () => (lensOf(st.deviceId) || {}).kind === 'front' || st.
 
 export async function open(opts = {}) {
   if (st.rec) throw new Error('recording')
+  st.opening = true
+  try {
+    return await openNow(opts)
+  } finally {
+    st.opening = false
+    seen.t = -1
+    seen.at = performance.now()
+  }
+}
+
+async function openNow(opts) {
   Object.assign(st, opts)
   if (st.stream) st.stream.getTracks().forEach((t) => t.stop())
   const [w, h] = SIZES[st.mode][st.quality]
@@ -71,6 +82,24 @@ export async function open(opts = {}) {
 
 export function cameraEnded() {
   return !st.track || st.track.readyState === 'ended'
+}
+
+const seen = { t: -1, at: 0 }
+export function cameraStuck() {
+  const v = st.video
+  if (!v || !st.track || st.opening) return false
+  if (v.paused || st.track.muted || !v.videoWidth) return true
+  const now = performance.now()
+  if (v.currentTime !== seen.t) {
+    seen.t = v.currentTime
+    seen.at = now
+    return false
+  }
+  return now - seen.at > 2500
+}
+
+export async function resume() {
+  if (st.video) await st.video.play().catch(() => {})
 }
 
 export const frameSize = () => (st.video ? { w: st.video.videoWidth, h: st.video.videoHeight } : { w: 0, h: 0 })

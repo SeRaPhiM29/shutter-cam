@@ -1,21 +1,39 @@
 const $ = (id) => document.getElementById(id)
 const RATIOS = { '4:3': 4 / 3, '16:9': 16 / 9, '1:1': 1 }
 
-const v = { rot: 0, sensed: 0, sign: 0, override: localStorage.getItem('shutterRot') || 'auto', last: null, onRotate: null, countTimer: null, focusTimer: null }
+const needsAsk = () => !!(window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function')
+const v = { rot: 0, land: false, sensed: 0, sign: needsAsk() ? 1 : -1, cal: false, motion: false, denied: false, frameLand: false, override: localStorage.getItem('shutterRot') || 'auto', last: null, onRotate: null, countTimer: null, focusTimer: null }
 
-export function askMotion() {
+export async function askMotion() {
+  if (!needsAsk()) return 'granted'
+  let r = 'denied'
   try {
-    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') {
-      return DeviceMotionEvent.requestPermission().catch(() => 'denied')
-    }
+    r = await DeviceMotionEvent.requestPermission()
   } catch (e) {}
-  return Promise.resolve('granted')
+  if (r !== 'granted') {
+    v.denied = true
+    apply()
+    return 'denied'
+  }
+  setTimeout(() => {
+    if (v.motion) return
+    v.denied = true
+    apply()
+  }, 2500)
+  return 'granted'
+}
+
+export function setFrameShape(w, h) {
+  const land = !!(w && h && w > h)
+  if (land === v.frameLand) return
+  v.frameLand = land
+  apply()
 }
 
 function sensedFrom(x, y) {
-  if (!v.sign) {
-    if (Math.abs(y) > 7 && Math.abs(x) < 3) v.sign = y < 0 ? 1 : -1
-    else return null
+  if (!v.cal && Math.abs(y) > 7 && Math.abs(x) < 3) {
+    v.sign = y < 0 ? 1 : -1
+    v.cal = true
   }
   const dx = x * v.sign
   const dy = y * v.sign
@@ -26,16 +44,42 @@ function sensedFrom(x, y) {
 }
 
 function apply() {
-  const portraitUi = window.innerHeight >= window.innerWidth
-  let r = portraitUi ? v.sensed : 0
-  if (v.override === 'off') r = 0
-  if (v.override === 'flip') r = r + 180
-  if (r > 180) r -= 360
-  if (r === v.rot && v.last !== null) return
+  const root = document.documentElement
+  root.style.setProperty('--vw', window.innerWidth + 'px')
+  root.style.setProperty('--vh', window.innerHeight + 'px')
+  const landUi = window.innerWidth > window.innerHeight
+  const can = !landUi && v.frameLand && v.override !== 'off'
+  const r = can && (v.sensed === 90 || v.sensed === -90) ? (v.override === 'flip' ? -v.sensed : v.sensed) : 0
+  const land = landUi || r !== 0
+  document.body.classList.toggle('need-motion', can && !v.motion && !v.denied && needsAsk())
+  if (r === v.rot && land === v.land && v.last !== null) return
+  if (v.last !== null && r !== v.rot) fade(root)
   v.rot = r
+  v.land = land
   v.last = r
-  document.documentElement.style.setProperty('--rot', r + 'deg')
+  root.classList.toggle('turn-l', r === 90)
+  root.classList.toggle('turn-r', r === -90)
+  document.body.classList.toggle('land', land)
   if (v.onRotate) v.onRotate(r)
+}
+
+function fade(root) {
+  root.classList.add('turning')
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('turning')))
+}
+
+export function turnScroll(el) {
+  let y = null
+  const localY = (t) => (v.rot === 90 ? -t.clientX : t.clientX)
+  el.addEventListener('touchstart', (e) => {
+    y = v.rot && e.touches.length === 1 ? localY(e.touches[0]) : null
+  }, { passive: true })
+  el.addEventListener('touchmove', (e) => {
+    if (y === null || e.touches.length !== 1) return
+    const n = localY(e.touches[0])
+    el.scrollTop -= n - y
+    y = n
+  }, { passive: true })
 }
 
 export function startOrientation(onRotate) {
@@ -43,6 +87,10 @@ export function startOrientation(onRotate) {
   window.addEventListener('devicemotion', (e) => {
     const g = e.accelerationIncludingGravity
     if (!g || g.x === null) return
+    if (!v.motion) {
+      v.motion = true
+      apply()
+    }
     const s = sensedFrom(g.x, g.y)
     if (s !== null && s !== v.sensed) {
       v.sensed = s
@@ -54,6 +102,7 @@ export function startOrientation(onRotate) {
 }
 
 export const rotation = () => v.rot
+export const localDx = (dx, dy) => (v.rot === 90 ? dy : v.rot === -90 ? -dy : dx)
 export const rotOverride = () => v.override
 
 export function setRotOverride(mode) {
@@ -64,24 +113,21 @@ export function setRotOverride(mode) {
 }
 
 export function layout(frameW, frameH, aspect, mirror) {
-  const stage = $('stage').getBoundingClientRect()
-  if (!frameW || !frameH || !stage.width) return
+  const stage = $('stage')
+  const sw = stage.clientWidth
+  const sh = stage.clientHeight
+  if (!frameW || !frameH || !sw) return
   let a = frameW / frameH
   if (aspect && RATIOS[aspect]) a = frameW >= frameH ? RATIOS[aspect] : 1 / RATIOS[aspect]
-  const side = v.rot === 90 || v.rot === -90
-  const shown = side ? 1 / a : a
-  let w = stage.width
-  let h = w / shown
-  if (h > stage.height) {
-    h = stage.height
-    w = h * shown
+  let w = sw
+  let h = w / a
+  if (h > sh) {
+    h = sh
+    w = h * a
   }
   const f = $('frame')
-  f.style.width = (side ? h : w) + 'px'
-  f.style.height = (side ? w : h) + 'px'
-  f.style.left = stage.left + stage.width / 2 + 'px'
-  f.style.top = stage.top + stage.height / 2 + 'px'
-  f.style.transform = 'translate(-50%,-50%) rotate(' + v.rot + 'deg)'
+  f.style.width = w + 'px'
+  f.style.height = h + 'px'
   $('v').style.transform = mirror ? 'scaleX(-1)' : 'none'
 }
 

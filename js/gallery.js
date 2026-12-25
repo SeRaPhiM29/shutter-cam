@@ -1,4 +1,5 @@
 import { listMedia, deleteMedia, space, mb } from './store.js'
+import { localDx } from './view.js'
 
 const $ = (id) => document.getElementById(id)
 const g = { items: [], picked: new Set(), urls: [], selecting: false, at: -1, vurl: null, touchX: null }
@@ -180,15 +181,22 @@ export async function openGallery() {
   await render()
 }
 
+let onClosed = null
+
 export function closeGallery() {
-  closeViewer()
-  setSelecting(false)
-  document.body.classList.remove('gallery')
-  release()
-  $('grid').innerHTML = ''
+  try {
+    closeViewer()
+    setSelecting(false)
+    release()
+    $('grid').innerHTML = ''
+  } finally {
+    document.body.classList.remove('gallery')
+    if (onClosed) onClosed()
+  }
 }
 
-export function initGallery() {
+export function initGallery(afterClose) {
+  onClosed = afterClose || null
   $('gal-close').onclick = closeGallery
   $('gal-sel').onclick = () => setSelecting(!g.selecting)
   $('gal-save').onclick = save
@@ -200,11 +208,12 @@ export function initGallery() {
   $('vw-del').onclick = viewerDelete
   const box = $('vw-box')
   box.addEventListener('touchstart', (e) => {
-    g.touchX = e.touches.length === 1 ? e.touches[0].clientX : null
+    g.touchX = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null
   }, { passive: true })
   box.addEventListener('touchend', (e) => {
     if (g.touchX === null || !e.changedTouches.length) return
-    const dx = e.changedTouches[0].clientX - g.touchX
+    const t = e.changedTouches[0]
+    const dx = localDx(t.clientX - g.touchX[0], t.clientY - g.touchX[1])
     g.touchX = null
     if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
   }, { passive: true })

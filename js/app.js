@@ -1,10 +1,10 @@
-import { getKey, keyFromText, listen, reply } from './link.js'
+import { getKey, keyFromText, listen, reply, watchInfo } from './link.js'
 import * as store from './store.js'
 import * as cam from './camera.js'
 import * as view from './view.js'
 import { initGallery, openGallery } from './gallery.js'
 
-const VERSION = '1.1'
+const VERSION = '1.3'
 const SOFTWARE = 'Shutter page v' + VERSION
 const $ = (id) => document.getElementById(id)
 let KEY = getKey()
@@ -25,7 +25,7 @@ const ui = {
   aspect: ls('aspect', '4:3'),
   timer: Number(ls('timer', 0)),
   quality: ls('quality', 'max'),
-  grid: ls('grid', 'off'),
+  grid: ls('grid', 'on'),
   backLens: ls('lens', ''),
   light: ls('light', 'on'),
   autoStop: Number(ls('autostop', 0)),
@@ -46,6 +46,7 @@ const ui = {
 
 function relayout() {
   const f = cam.frameSize()
+  view.setFrameShape(f.w, f.h)
   view.layout(f.w, f.h, ui.mode === 'photo' ? ui.aspect : null, cam.isFront())
 }
 
@@ -494,6 +495,10 @@ function pinchAndTap() {
       })
     }
   }
+  document.addEventListener('touchstart', (e) => {
+    pinch = null
+    onTouch(e)
+  }, { passive: true })
   document.addEventListener('touchmove', onTouch, { passive: true })
   document.addEventListener('touchend', (e) => {
     if (e.touches.length < 2) pinch = null
@@ -547,7 +552,9 @@ async function openSettings() {
 }
 
 function paintVersion() {
-  $('set-ver').textContent = 'Shutter page v' + VERSION + ' · watch key ' + (KEY || '').slice(0, 4) + '…'
+  const w = watchInfo()
+  const wt = !w.seen ? 'watch not seen yet' : !w.ver ? 'old watch app (no version)' : 'watch v' + w.ver + (w.match ? '' : ' (update needed)')
+  $('set-ver').textContent = 'Shutter page v' + VERSION + ' · ' + wt + ' · watch key ' + (KEY || '').slice(0, 4) + '…'
   $('set-home').textContent = 'Home Screen app: ' + (standalone() ? 'yes' : 'no')
 }
 
@@ -557,7 +564,10 @@ function wire() {
   $('b-pause').onclick = togglePause
   $('thumb').onclick = openGallery
   $('b-set').onclick = openSettings
-  $('set-close').onclick = () => document.body.classList.remove('settings')
+  $('set-close').onclick = () => {
+    document.body.classList.remove('settings')
+    wakeCamera()
+  }
   $('b-timer').onclick = () => {
     ui.timer = TIMERS[(TIMERS.indexOf(ui.timer) + 1) % TIMERS.length]
     save('timer', ui.timer)
@@ -626,8 +636,33 @@ function wire() {
     keepAwake()
     if (cam.cameraEnded()) reopen({}).catch(() => {})
   })
+  $('turn').onclick = async () => {
+    if ((await view.askMotion()) === 'denied') view.toast('No motion access: turn off Portrait Lock for landscape', 4000)
+  }
+  view.turnScroll($('grid'))
+  view.turnScroll(document.querySelector('#sheet .rows'))
   pinchAndTap()
-  initGallery()
+  initGallery(wakeCamera)
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && !document.body.classList.contains('gallery')) wakeCamera()
+  }, 3000)
+}
+
+let waking = null
+function wakeCamera() {
+  if (waking || !document.body.classList.contains('started') || cam.isRecording() || ui.job || view.counting()) return waking
+  waking = (async () => {
+    if (!cam.cameraEnded() && !cam.cameraStuck()) return
+    await cam.resume()
+    await sleep(1200)
+    if (cam.cameraEnded() || cam.cameraStuck()) await reopen({})
+    relayout()
+  })()
+    .catch(() => {})
+    .finally(() => {
+      waking = null
+    })
+  return waking
 }
 
 let wake = null
@@ -639,11 +674,11 @@ async function keepAwake() {
 }
 
 $('go').onclick = async () => {
-  const motion = view.askMotion()
   try {
     await store.openStore()
     const recovered = await store.recoverVideos(null)
     cam.attach($('v'))
+    $('v').addEventListener('resize', relayout)
     view.startOrientation(() => {
       relayout()
       paintLenses()
@@ -653,12 +688,16 @@ $('go').onclick = async () => {
     await keepAwake()
     document.body.classList.add('started')
     paint()
-    listen(KEY, onCommand)
+    listen(KEY, onCommand, VERSION, onWatch)
     if (recovered) view.toast('Recovered ' + recovered + ' unfinished video(s) - see gallery', 4000)
-    if ((await motion) === 'denied') view.toast('Motion access denied: preview will not follow rotation', 4000)
   } catch (e) {
     alert('Could not start camera: ' + (e.message || e))
   }
+}
+
+function onWatch(w) {
+  paintVersion()
+  if (!w.match) view.toast(w.ver ? 'Watch app v' + w.ver + ', page v' + VERSION + ': update the watch app' : 'Old watch app: update it to v' + VERSION, 5000)
 }
 
 function paintKey() {
@@ -682,4 +721,24 @@ $('paste-go').onclick = () => {
 
 wire()
 paintKey()
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})
+function watchUpdates() {
+  if (!('serviceWorker' in navigator)) return
+  const sw = navigator.serviceWorker
+  const had = !!sw.controller
+  let ready = false
+  sw.register('sw.js', { updateViaCache: 'none' }).catch(() => {})
+  sw.addEventListener('controllerchange', () => {
+    if (!had || ready) return
+    ready = true
+    if (!document.body.classList.contains('started')) return location.reload()
+    $('set-ver').textContent += ' · update ready: reload'
+    view.toast('New page version ready: reload the page when you are done', 6000)
+  })
+  const check = () => sw.getRegistration().then((r) => r && r.update()).catch(() => {})
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check()
+  })
+  setInterval(check, 10 * 60000)
+}
+
+watchUpdates()
