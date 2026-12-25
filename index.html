@@ -15,12 +15,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="photo">
-<div id="stage"></div>
-<div id="frame">
+<div id="app">
+<div id="stage"><div id="frame">
   <video id="v" playsinline muted autoplay></video>
   <div id="grid3"></div>
   <div id="focus"></div>
-</div>
+</div></div>
 <div id="flash"></div>
 <div id="count" class="r"></div>
 
@@ -60,6 +60,7 @@
   </button>
 </footer>
 <div id="toast"></div>
+<button id="turn">Tap to turn screen</button>
 
 <section id="gal">
   <div class="bar"><button id="gal-close">Done</button><span id="gal-info"></span><div class="grow"></div><button id="gal-sel">Select</button></div>
@@ -85,7 +86,7 @@
     <div class="seg" id="seg-grid"><button data-v="off">Off</button><button data-v="on">On</button></div>
     <label>Preview rotation</label>
     <div class="seg" id="seg-rot"><button data-v="auto">Auto</button><button data-v="flip">Flip</button><button data-v="off">Off</button></div>
-    <p class="hint">Auto turns the preview to match how you hold the phone. If it is upside down, choose Flip.</p>
+    <p class="hint">Auto: with Portrait Lock on, the controls turn when you hold the phone sideways (iOS asks once for motion access, after you tap "Tap to turn screen"). Flip: if they turn the wrong way. Off: never turn. Without Portrait Lock iOS turns the page itself.</p>
     <label>Countdown light</label>
     <div class="seg" id="seg-light"><button data-v="on">On</button><button data-v="off">Off</button></div>
     <p class="hint">Before a timed shot the torch blinks at 3, 2, 1 so people in the photo know. Only on lenses with a torch.</p>
@@ -111,6 +112,7 @@
   </div>
   <button id="go">Start camera</button>
   <p class="hint">Silent remote camera for your watch. Keep this page open and the phone unlocked while shooting.</p>
+</div>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>

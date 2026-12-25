@@ -1,4 +1,4 @@
-const VERSION = '1.1'
+const VERSION = '1.3'
 const CACHE = 'shutter-page-v' + VERSION
 const FILES = ['./', 'index.html', 'style.css', 'manifest.json', 'icon-180.png', 'icon-512.png', 'js/app.js', 'js/camera.js', 'js/exif.js', 'js/gallery.js', 'js/link.js', 'js/store.js', 'js/view.js']
 
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
   e.respondWith(
-    (req.mode === 'navigate' ? fetch(req) : fetch(req, { cache: 'no-cache' }))
+    (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((r) => (r.redirected ? fetch(req) : r)) : fetch(req, { cache: 'no-cache' }))
       .then((res) => {
         if (res.ok && res.type === 'basic') {
           const copy = res.clone()
