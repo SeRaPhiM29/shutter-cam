@@ -39,7 +39,16 @@ body.grid #grid3 { display: block }
 .ic { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; position: relative }
 .ic svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .ic.on svg { stroke: var(--yellow) }
-#b-torch.on svg { fill: var(--yellow) }
+#b-torch .slash, #b-torch .slash-bg { display: none }
+#b-torch[data-f=off] .slash, #b-torch[data-f=off] .slash-bg { display: inline }
+#b-torch .slash-bg { stroke: #000; stroke-width: 4.6 }
+#b-torch[data-f=on] .bolt { fill: var(--yellow); stroke: var(--yellow) }
+#b-torch.na { opacity: .45 }
+#flash-t { display: none; position: absolute; right: -3px; bottom: 0; font-size: 11px; font-weight: 700; color: #fff }
+#b-torch[data-f=auto] #flash-t { display: block }
+.hint.warn { color: var(--yellow) }
+#set-log { margin: 0; min-height: 1em; white-space: pre; overflow-x: auto; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #8e8e93; user-select: text; -webkit-user-select: text }
+.hint.warn:empty { display: none }
 #timer-t { position: absolute; right: -6px; bottom: 0; font-size: 11px; color: var(--yellow) }
 .txt { font-size: 13px; font-weight: 600; letter-spacing: .3px; border: 1.5px solid #fff; border-radius: 6px; padding: 2px 6px }
 body.video #b-aspect { visibility: hidden }
@@ -95,6 +104,9 @@ body.paused #b-pause .dot { display: inline }
 #toast.on { opacity: 1 }
 #turn { display: none; position: fixed; left: 50%; top: calc(var(--top) + 60px); transform: translateX(-50%); background: var(--yellow); color: #000; border-radius: 18px; padding: 9px 16px; font-size: 14px; font-weight: 600; z-index: 4; white-space: nowrap }
 body.need-motion.started #turn { display: block }
+#upd { display: none; position: fixed; left: 50%; top: calc(var(--top) + 12px); transform: translateX(-50%); background: #0a84ff; color: #fff; border-radius: 18px; padding: 8px 16px; font-size: 14px; font-weight: 600; z-index: 4; white-space: nowrap }
+body.update.started:not(.recording):not(.job):not(.counting) #upd { display: block }
+body.update.started:not(.recording):not(.job):not(.counting) #toast { top: calc(var(--top) + 62px) }
 
 body.land { --L: calc(var(--pad) + 52px); --R: calc(var(--pad) + 176px); --mid: calc(var(--L) + (100% - var(--L) - var(--R)) / 2) }
 body.land #stage, body.land #count { top: 0; bottom: 0; left: var(--L); right: var(--R) }
@@ -109,6 +121,8 @@ body.land #lenses div { flex-direction: column }
 body.land #zoom-t { left: auto; right: calc(var(--R) + 56px); top: 50%; bottom: auto; margin: -9px 0 0 }
 body.land #ev { right: auto; left: calc(var(--L) + 8px); top: 40px; bottom: 40px }
 body.land #toast { left: var(--mid); top: 48px }
+body.land #upd { left: var(--mid); top: 12px }
+body.land.update.started:not(.recording):not(.job):not(.counting) #toast { top: 60px }
 body.land .rows { width: 100%; max-width: 640px; align-self: center }
 
 section { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; z-index: 5 }

@@ -1,4 +1,4 @@
-const VERSION = '1.3'
+const VERSION = '1.4'
 const CACHE = 'shutter-page-v' + VERSION
 const FILES = ['./', 'index.html', 'style.css', 'manifest.json', 'icon-180.png', 'icon-512.png', 'js/app.js', 'js/camera.js', 'js/exif.js', 'js/gallery.js', 'js/link.js', 'js/store.js', 'js/view.js']
 

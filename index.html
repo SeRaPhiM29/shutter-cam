@@ -25,8 +25,9 @@
 <div id="count" class="r"></div>
 
 <header id="top">
-  <button id="b-torch" class="ic r" aria-label="Torch" hidden>
-    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+  <button id="b-torch" class="ic r" aria-label="Flash" data-f="off">
+    <svg viewBox="0 0 24 24"><path class="bolt" d="M13 2 4 14h7l-1 8 9-12h-7z"/><path class="slash-bg" d="M4.5 3.5l15 17"/><path class="slash" d="M4.5 3.5l15 17"/></svg>
+    <b id="flash-t">A</b>
   </button>
   <div id="link"><i id="dot"></i><span id="link-t">Watch</span></div>
   <div id="rec"><i></i><span id="rec-t">0:00</span></div>
@@ -38,7 +39,7 @@
   </button>
   <button id="b-aspect" class="txt r" aria-label="Aspect ratio">4:3</button>
   <button id="b-set" class="ic r" aria-label="Settings">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M9.68 4.87L10.13 2.38L13.87 2.38L14.32 4.87A7.5 7.5 0 0 1 15.4 5.32L17.48 3.88L20.12 6.52L18.68 8.6A7.5 7.5 0 0 1 19.13 9.68L21.62 10.13L21.62 13.87L19.13 14.32A7.5 7.5 0 0 1 18.68 15.4L20.12 17.48L17.48 20.12L15.4 18.68A7.5 7.5 0 0 1 14.32 19.13L13.87 21.62L10.13 21.62L9.68 19.13A7.5 7.5 0 0 1 8.6 18.68L6.52 20.12L3.88 17.48L5.32 15.4A7.5 7.5 0 0 1 4.87 14.32L2.38 13.87L2.38 10.13L4.87 9.68A7.5 7.5 0 0 1 5.32 8.6L3.88 6.52L6.52 3.88L8.6 5.32A7.5 7.5 0 0 1 9.68 4.87Z"/><circle cx="12" cy="12" r="3.2"/></svg>
   </button>
 </header>
 
@@ -61,6 +62,7 @@
 </footer>
 <div id="toast"></div>
 <button id="turn">Tap to turn screen</button>
+<button id="upd"></button>
 
 <section id="gal">
   <div class="bar"><button id="gal-close">Done</button><span id="gal-info"></span><div class="grow"></div><button id="gal-sel">Select</button></div>
@@ -97,7 +99,10 @@
     <label>Camera check</label>
     <button id="b-check">Run camera check</button>
     <pre id="check-out"></pre>
+    <p class="hint warn" id="set-link"></p>
     <p class="hint" id="set-ver"></p>
+    <label>Watch link log</label>
+    <pre id="set-log"></pre>
     <p class="hint" id="set-home"></p>
   </div>
 </section>
